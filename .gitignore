@@ -1,0 +1,11 @@
+# Node-locked licenses: they carry the owner's email and the host MAC
+/license/
+*.lic
+
+# Installer media and unpacked copies
+*.tar
+/installer/
+
+# Generated files and logs
+/cpuinfo*
+*.log

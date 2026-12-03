@@ -1,0 +1,20 @@
+#!/bin/sh
+# Run a command in the ISE container with settings loaded and the licenses mounted.
+# usage: ise [command...]   (the enclosing git tree, else the current directory, is mounted)
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+tree=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+# The Embedded Edition license is node-locked: give the container's eth0 that MAC.
+# The network is internal (no route out) and private to rootless podman.
+mac=$(sed -n 's/.*HOSTID=\([0-9a-f]\{12\}\).*/\1/p' "$here/license/embedded.lic" | head -n1 | sed 's/../&:/g;s/:$//')
+"$here/p" network exists ise || "$here/p" network create --internal ise >/dev/null
+# ISE 14.7's FlexNet license code segfaults on a modern CPU's long /proc/cpuinfo
+# flags line, so the container gets a copy with short "flags" and "bugs" lines.
+cpuinfo=${XDG_RUNTIME_DIR:?}/ise-cpuinfo
+sed -e 's/^flags[[:space:]]*:.*/flags\t\t: fpu tsc msr cx8 cmov mmx fxsr sse sse2 ht syscall nx lm pni ssse3 sse4_1 sse4_2/' \
+    -e 's/^bugs[[:space:]]*:.*/bugs\t\t:/' /proc/cpuinfo > "$cpuinfo.$$" && mv "$cpuinfo.$$" "$cpuinfo"
+exec "$here/p" run --rm -i --network ise --mac-address "$mac" -e TERM="${TERM:-xterm}" \
+  -v "$here/license":/license:ro -e XILINXD_LICENSE_FILE=/license/embedded.lic:/license/webpack.lic \
+  -v "$cpuinfo":/proc/cpuinfo:ro \
+  -v "$tree":"$tree" -w "$PWD" "${ISE_IMAGE:-localhost/ise:14.7}" \
+  bash -c 'cmd=("$@"); set --; s=/opt/Xilinx/14.7/ISE_DS/settings64.sh; [ ! -f $s ] || . $s >/dev/null; exec "${cmd[@]}"' ise "${@:-bash}"
