@@ -20,3 +20,8 @@ RUN --network=none yes Y \
 
 FROM base
 COPY --from=install /opt/Xilinx /opt/Xilinx
+# UHD's post-build timing check is a python3 script. It goes after the copy so
+# that adding it did not require running the installer again.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 \
+ && rm -rf /var/lib/apt/lists/*
